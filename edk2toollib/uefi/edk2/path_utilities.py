@@ -18,7 +18,7 @@ import logging
 import os
 import timeit
 from pathlib import Path
-from typing import Iterable, Optional
+from typing import ClassVar, Iterable, Optional
 
 
 class Edk2Path(object):
@@ -38,6 +38,9 @@ class Edk2Path(object):
         suggested that only a single Edk2Path instance is instantiated and
         passed to any consumers.
     """
+
+    # Package path lists whose nested package check already ran in this process.
+    _nested_package_check_done: ClassVar[set[tuple[str, ...]]] = set()
 
     def __init__(
         self, ws: os.PathLike, package_path_list: Iterable[os.PathLike], error_on_invalid_pp: bool = True
@@ -129,6 +132,14 @@ class Edk2Path(object):
                 "detected in your environment. Please remove this environment variable."
             )
             self.logger.log(logging.WARNING, warning)
+
+        # The nested package check only emits diagnostics, so it only needs to
+        # run once per process for a given package path list.
+        nested_check_key = tuple(str(p) for p in self._package_path_list)
+        if nested_check_key in Edk2Path._nested_package_check_done:
+            self.logger.log(logging.DEBUG, "Nested package check already done for this packages path.")
+            return
+        Edk2Path._nested_package_check_done.add(nested_check_key)
 
         package_path_packages = {}
 
